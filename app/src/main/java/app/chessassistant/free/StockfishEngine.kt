@@ -78,9 +78,7 @@ class StockfishEngine(private val context: Context) {
 
         val engineDirectory = File(context.filesDir, "stockfish").apply { mkdirs() }
         val engineFile = File(engineDirectory, "stockfish")
-        val networkFile = File(engineDirectory, "nn-1a298aa575a0.nnue")
         copyAssetIfMissing("stockfish/stockfish", engineFile)
-        copyAssetIfMissing("stockfish/nn-1a298aa575a0.nnue", networkFile)
 
         check(engineFile.setExecutable(true) || engineFile.canExecute()) {
             "Не удалось подготовить исполняемый файл Stockfish."

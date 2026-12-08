@@ -1,22 +1,14 @@
 package app.chessassistant.free
 
 import android.app.Activity
-import com.github.bhlangonijr.chesslib.move.MoveList
-import android.widget.Toast
-import android.widget.ScrollView
-import android.widget.EditText
-import android.content.Context
-import android.content.ClipboardManager
-import android.content.ClipData
-import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Piece
 import com.github.bhlangonijr.chesslib.Side
@@ -30,13 +22,16 @@ class BoardActivity : Activity() {
 
     private val chessBoard = Board()
     private var selected: Square? = null
-    private var startingFen = Board().fen
-    private var moveList = MoveList(startingFen)
+    private var moveCount = 0
+    private var hintMove: Move? = null
     private lateinit var boardGrid: GridLayout
     private lateinit var status: TextView
     private lateinit var modeInfo: TextView
-    private lateinit var historyText: TextView
+    private lateinit var engineStatus: TextView
+    private lateinit var hintButton: Button
+    private lateinit var autoButton: Button
     private val squareButtons = mutableMapOf<Square, Button>()
+    private var stockfish: StockfishEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,9 +52,9 @@ class BoardActivity : Activity() {
 
         modeInfo = TextView(this).apply {
             text = if (mode == "auto") {
-                "Режим «Автоходы»: доска готова. Подключение Stockfish и автоматического хода — следующий этап."
+                "Автоходы: Stockfish 19 выполнит один лучший ход на этой офлайн-доске по нажатию."
             } else {
-                "Режим «Подсказки»: выбери фигуру, чтобы увидеть её разрешённые ходы."
+                "Подсказки: Stockfish 19 рассчитает лучший ход для текущей офлайн-позиции."
             }
             textSize = 14f
             setTextColor(Color.LTGRAY)
@@ -80,24 +75,35 @@ class BoardActivity : Activity() {
             columnCount = 8
             useDefaultMargins = false
         }
-        val boardParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        root.addView(boardGrid, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            gravity = Gravity.CENTER
+        })
+
+        engineStatus = TextView(this).apply {
+            text = "Stockfish 19 готов к запуску. Анализ запускается только по нажатию."
+            textSize = 13f
+            setTextColor(0xFFFFD166.toInt())
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        root.addView(engineStatus)
+
+        val engineControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        root.addView(boardGrid, boardParams)
-
-        root.addView(TextView(this).apply {
-            text = "История ходов"
-            textSize = 14f
-            setTextColor(0xFFFFD166.toInt())
-        })
-        historyText = TextView(this).apply {
-            text = "Пока ходов нет"
-            textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+        hintButton = Button(this).apply {
+            text = "Подсказка"
+            textSize = 12f
+            setOnClickListener { runEngine(applyMove = false) }
         }
-        root.addView(ScrollView(this).apply { addView(historyText) },
-            LinearLayout.LayoutParams(-1, dp(52)))
+        autoButton = Button(this).apply {
+            text = "Автоход"
+            textSize = 12f
+            setOnClickListener { runEngine(applyMove = true) }
+        }
+        engineControls.addView(hintButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        engineControls.addView(autoButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(engineControls)
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -106,10 +112,11 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Отменить"
             setOnClickListener {
-                if (moveList.isNotEmpty()) {
+                if (moveCount > 0) {
                     chessBoard.undoMove()
-                    moveList.removeLast()
+                    moveCount--
                     selected = null
+                    hintMove = null
                     refreshBoard()
                 }
             }
@@ -117,31 +124,15 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Сначала"
             setOnClickListener {
-                loadPosition(Board().fen)
+                chessBoard.loadFromFen(Board().fen)
+                moveCount = 0
+                selected = null
+                hintMove = null
+                engineStatus.text = "Позиция сброшена. Stockfish запустится по запросу."
+                refreshBoard()
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(controls)
-
-        val dataControls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        dataControls.addView(Button(this).apply {
-            text = "Импорт FEN"
-            textSize = 11f
-            setOnClickListener { showFenImport() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        dataControls.addView(Button(this).apply {
-            text = "Экспорт FEN"
-            textSize = 11f
-            setOnClickListener { showCopyDialog("FEN", chessBoard.fen) }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        dataControls.addView(Button(this).apply {
-            text = "Экспорт PGN"
-            textSize = 11f
-            setOnClickListener { exportPgn() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        root.addView(dataControls)
 
         root.addView(Button(this).apply {
             text = "Закрыть доску"
@@ -200,15 +191,17 @@ class BoardActivity : Activity() {
             return
         }
 
-        val candidateMoves = chessBoard.legalMoves().filter {
+        val move = chessBoard.legalMoves().firstOrNull {
             it.from == current && it.to == square
         }
-        if (candidateMoves.isNotEmpty()) {
-            val move = candidateMoves.firstOrNull {
-                it.promotion == Piece.WHITE_QUEEN || it.promotion == Piece.BLACK_QUEEN
-            } ?: candidateMoves.first()
-            if (chessBoard.doMove(move)) moveList.add(move)
+        if (move != null) {
+            val chosenMove = chessBoard.legalMoves().firstOrNull {
+                it.from == current && it.to == square &&
+                    (it.promotion == Piece.WHITE_QUEEN || it.promotion == Piece.BLACK_QUEEN)
+            } ?: move
+            if (chessBoard.doMove(chosenMove)) moveCount++
             selected = null
+            hintMove = null
             refreshBoard()
             return
         }
@@ -220,6 +213,60 @@ class BoardActivity : Activity() {
             selected = null
         }
         refreshBoard()
+    }
+
+    private fun runEngine(applyMove: Boolean) {
+        if (chessBoard.isMated || chessBoard.isStaleMate) {
+            engineStatus.text = "Партия уже завершена."
+            return
+        }
+        val requestedFen = chessBoard.fen
+        hintButton.isEnabled = false
+        autoButton.isEnabled = false
+        engineStatus.text = "Stockfish 19 анализирует позицию…"
+        val engine = stockfish ?: StockfishEngine(this).also { stockfish = it }
+        engine.analyze(
+            fen = requestedFen,
+            moveTimeMs = 900,
+            onResult = { result ->
+                hintButton.isEnabled = true
+                autoButton.isEnabled = true
+                if (isFinishing || isDestroyed) return@analyze
+                if (chessBoard.fen != requestedFen) {
+                    engineStatus.text = "Позиция изменилась — запусти анализ ещё раз."
+                    return@analyze
+                }
+                val move = chessBoard.legalMoves().firstOrNull {
+                    it.toString().equals(result.bestMove, ignoreCase = true)
+                }
+                if (move == null) {
+                    engineStatus.text = "Stockfish вернул ход, который не прошёл проверку правил."
+                    return@analyze
+                }
+                val evaluation = result.evaluation
+                if (applyMove) {
+                    if (chessBoard.doMove(move)) {
+                        moveCount++
+                        hintMove = null
+                        engineStatus.text = "Автоход Stockfish 19: ${result.bestMove} · ${evaluation} · глубина ${result.depth}"
+                        refreshBoard()
+                    } else {
+                        engineStatus.text = "Не удалось выполнить ход."
+                    }
+                } else {
+                    hintMove = move
+                    engineStatus.text = "Подсказка: ${result.bestMove} · ${evaluation} · глубина ${result.depth}"
+                    refreshBoard()
+                }
+            },
+            onError = { message ->
+                hintButton.isEnabled = true
+                autoButton.isEnabled = true
+                if (!isFinishing && !isDestroyed) {
+                    engineStatus.text = "Ошибка Stockfish: $message"
+                }
+            }
+        )
     }
 
     private fun refreshBoard() {
@@ -235,6 +282,8 @@ class BoardActivity : Activity() {
             val base = if (light) Color.rgb(232, 222, 198) else Color.rgb(105, 132, 112)
             val color = when {
                 square == selected -> Color.rgb(238, 190, 83)
+                square == hintMove?.from -> Color.rgb(235, 166, 70)
+                square == hintMove?.to -> Color.rgb(110, 190, 150)
                 square in legalTargets -> Color.rgb(160, 190, 110)
                 else -> base
             }
@@ -255,73 +304,12 @@ class BoardActivity : Activity() {
             chessBoard.isKingAttacked -> "Шах! Ход: ${chessBoard.sideToMove}"
             else -> "Ход: ${if (chessBoard.sideToMove == Side.WHITE) "белые" else "чёрные"}"
         }
-        historyText.text = try {
-            if (moveList.isEmpty()) "Пока ходов нет" else moveList.toSanWithMoveNumbers()
-        } catch (_: Exception) {
-            moveList.joinToString(" ") { it.toString() }
-        }
     }
 
-    private fun showFenImport() {
-        val input = EditText(this).apply {
-            hint = "Вставь FEN-позицию"
-            setText(chessBoard.fen)
-            textSize = 13f
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Импорт позиции FEN")
-            .setView(input)
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Загрузить") { _, _ ->
-                try {
-                    val testBoard = Board()
-                    testBoard.loadFromFen(input.text.toString().trim())
-                    loadPosition(testBoard.fen)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Не удалось прочитать FEN.", Toast.LENGTH_LONG).show()
-                }
-            }
-            .show()
-    }
-
-    private fun loadPosition(fen: String) {
-        try {
-            chessBoard.loadFromFen(fen)
-            startingFen = chessBoard.fen
-            moveList = MoveList(startingFen)
-            selected = null
-            refreshBoard()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Некорректная шахматная позиция.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun exportPgn() {
-        val san = try {
-            if (moveList.isEmpty()) "" else moveList.toSanWithMoveNumbers()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Не удалось сформировать PGN.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val headers = if (startingFen == Board().fen) {
-            "[Event \\"Chess Assistant Training\\"]\\n[Result \\"*\\"]\\n\\n"
-        } else {
-            "[Event \\"Chess Assistant Training\\"]\\n[SetUp \\"1\\"]\\n[FEN \\"$startingFen\\"]\\n[Result \\"*\\"]\\n\\n"
-        }
-        showCopyDialog("PGN", headers + san + if (san.isBlank()) "*" else " *")
-    }
-
-    private fun showCopyDialog(title: String, value: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Экспорт $title")
-            .setMessage(value)
-            .setNegativeButton("Закрыть", null)
-            .setPositiveButton("Копировать") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText(title, value))
-                Toast.makeText(this, "$title скопирован", Toast.LENGTH_SHORT).show()
-            }
-            .show()
+    override fun onDestroy() {
+        stockfish?.close()
+        stockfish = null
+        super.onDestroy()
     }
 
     private fun dp(value: Int): Int =

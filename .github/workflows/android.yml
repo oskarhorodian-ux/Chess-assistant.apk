@@ -33,8 +33,14 @@ jobs:
           mkdir -p /tmp/stockfish-extracted app/src/main/assets/stockfish
           tar -xzf "$ARCHIVE" -C /tmp/stockfish-extracted
           echo "Official archive contents:"
-          find /tmp/stockfish-extracted -type f -printf '%p (%s bytes)\\n' | head -30
-          ENGINE="$(find /tmp/stockfish-extracted -type f -exec sh -c 'file -b "$1" | grep -q ELF && printf "%s\\n" "$1"' _ {} \\; | head -n1)"
+          find /tmp/stockfish-extracted -type f -printf '%p (%s bytes)\n' | head -30
+          ENGINE=""
+          while IFS= read -r candidate; do
+            if file "$candidate" | grep -q ELF; then
+              ENGINE="$candidate"
+              break
+            fi
+          done < <(find /tmp/stockfish-extracted -type f)
           NNUE="$(find /tmp/stockfish-extracted -type f -name 'nn-1a298aa575a0.nnue' -print -quit)"
           test -n "$ENGINE" || { echo "Stockfish ELF executable not found in official archive"; exit 1; }
           test -n "$NNUE" || { echo "Stockfish 19 NNUE network not found in official archive"; exit 1; }

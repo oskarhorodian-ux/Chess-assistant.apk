@@ -85,6 +85,20 @@ class BoardActivity : Activity() {
         }
         root.addView(boardGrid, boardParams)
 
+        root.addView(TextView(this).apply {
+            text = "История ходов"
+            textSize = 14f
+            setTextColor(0xFFFFD166.toInt())
+        })
+        historyText = TextView(this).apply {
+            text = "Пока ходов нет"
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        root.addView(ScrollView(this).apply { addView(historyText) },
+            LinearLayout.LayoutParams(-1, dp(52)))
+
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -107,6 +121,27 @@ class BoardActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(controls)
+
+        val dataControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        dataControls.addView(Button(this).apply {
+            text = "Импорт FEN"
+            textSize = 11f
+            setOnClickListener { showFenImport() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        dataControls.addView(Button(this).apply {
+            text = "Экспорт FEN"
+            textSize = 11f
+            setOnClickListener { showCopyDialog("FEN", chessBoard.fen) }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        dataControls.addView(Button(this).apply {
+            text = "Экспорт PGN"
+            textSize = 11f
+            setOnClickListener { exportPgn() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(dataControls)
 
         root.addView(Button(this).apply {
             text = "Закрыть доску"

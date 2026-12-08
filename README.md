@@ -14,7 +14,7 @@
 - проверка легальности ходов через Chesslib;
 - отмена последнего хода и сброс позиции;
 - отображение шаха, мата и пата;
-- Stockfish 19 для Android ARM64, загружаемый из официального релиза во время CI-сборки;
+- Stockfish 19 для Android ARM64 из официального релиза (универсальный исполняемый файл с встроенной NNUE-сетью);
 - анализ позиции по запросу, подсветка лучшего хода;
 - выполнение одного выбранного движком хода только на встроенной офлайн-доске;
 - ограничение движка: 1 поток, Hash 32 MB, анализ по нажатию с ограниченным временем;
@@ -27,7 +27,7 @@
 
 ## Лицензии и исходный код
 - Stockfish 19: GPLv3. Используется официальный Android ARM64 universal binary из неизменяемого релиза `sf_19` (commit `edb0d9d`). Исходный код и материалы сборки: https://github.com/official-stockfish/Stockfish/tree/sf_19. Текст лицензии находится в `COPYING.stockfish`.
-- Stockfish 19 NNUE network: `nn-1a298aa575a0.nnue`; сеть Stockfish использует данные Leela Chess Zero, распространяемые по Open Database License (ODbL). См. https://opendatacommons.org/licenses/odbl/.
+- В официальном универсальном исполняемом файле Stockfish 19 используется встроенная NNUE-сеть.
 - SHA-256 официального Android ARM64 архива проверяется в GitHub Actions перед распаковкой.
 - Chesslib 1.3.7, Apache License 2.0: https://github.com/bhlangonijr/chesslib
 

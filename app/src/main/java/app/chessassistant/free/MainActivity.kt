@@ -11,6 +11,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
+    private lateinit var status: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -25,14 +27,15 @@ class MainActivity : Activity() {
             textSize = 26f
             gravity = Gravity.CENTER
         }
-        val status = TextView(this).apply {
-            text = "Начальная версия проекта готова. Следующий этап — шахматная доска и подключение Stockfish 19."
+
+        status = TextView(this).apply {
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 24)
         }
+
         val overlayButton = Button(this).apply {
-            text = "Разрешение на плавающее окно"
+            text = "Настройки плавающего окна"
             setOnClickListener {
                 if (!Settings.canDrawOverlays(this@MainActivity)) {
                     val intent = Intent(
@@ -41,7 +44,7 @@ class MainActivity : Activity() {
                     )
                     startActivity(intent)
                 } else {
-                    status.text = "Разрешение на плавающее окно уже выдано."
+                    status.text = "Разрешение уже выдано. Плавающая панель появится в одном из следующих этапов."
                 }
             }
         }
@@ -50,5 +53,19 @@ class MainActivity : Activity() {
         layout.addView(status)
         layout.addView(overlayButton)
         setContentView(layout)
+        refreshStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized) refreshStatus()
+    }
+
+    private fun refreshStatus() {
+        status.text = if (Settings.canDrawOverlays(this)) {
+            "Разрешение на отображение поверх окон выдано. Сейчас доступен только экран-заготовка."
+        } else {
+            "Пока это ранняя версия. Разрешение на плавающее окно можно выдать позже; приложение не будет включать его без вашего согласия."
+        }
     }
 }

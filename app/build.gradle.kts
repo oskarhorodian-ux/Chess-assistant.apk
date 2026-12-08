@@ -20,11 +20,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    dependencies {
-        implementation("com.github.bhlangonijr:chesslib:1.3.7")
-    }
-
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("com.github.bhlangonijr:chesslib:1.3.7")
 }

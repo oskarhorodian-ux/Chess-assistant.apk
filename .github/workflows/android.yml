@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,6 +21,24 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Download official Stockfish 19 for Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE=/tmp/stockfish-android-arm64-universal.tar.gz
+          curl --fail --location --retry 3 \
+            https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz \
+            --output "$ARCHIVE"
+          echo "ebb24051aa4a222b4daaf049b882ecf1163d370c128fe02316602643f4d5e426  $ARCHIVE" | sha256sum --check
+          mkdir -p /tmp/stockfish-extracted app/src/main/assets/stockfish
+          tar -xzf "$ARCHIVE" -C /tmp/stockfish-extracted
+          ENGINE="$(find /tmp/stockfish-extracted -type f -name stockfish -print -quit)"
+          NNUE="$(find /tmp/stockfish-extracted -type f -name 'nn-1a298aa575a0.nnue' -print -quit)"
+          test -n "$ENGINE" || { echo "Stockfish executable not found in official archive"; exit 1; }
+          test -n "$NNUE" || { echo "Stockfish 19 NNUE network not found in official archive"; exit 1; }
+          install -m 755 "$ENGINE" app/src/main/assets/stockfish/stockfish
+          install -m 644 "$NNUE" app/src/main/assets/stockfish/nn-1a298aa575a0.nnue
+          ls -lh app/src/main/assets/stockfish
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK

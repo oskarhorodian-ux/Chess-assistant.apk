@@ -32,9 +32,11 @@ jobs:
           echo "ebb24051aa4a222b4daaf049b882ecf1163d370c128fe02316602643f4d5e426  $ARCHIVE" | sha256sum --check
           mkdir -p /tmp/stockfish-extracted app/src/main/assets/stockfish
           tar -xzf "$ARCHIVE" -C /tmp/stockfish-extracted
-          ENGINE="$(find /tmp/stockfish-extracted -type f -name stockfish -print -quit)"
+          echo "Official archive contents:"
+          find /tmp/stockfish-extracted -type f -printf '%p (%s bytes)\\n' | head -30
+          ENGINE="$(find /tmp/stockfish-extracted -type f -exec sh -c 'file -b "$1" | grep -q ELF && printf "%s\\n" "$1"' _ {} \\; | head -n1)"
           NNUE="$(find /tmp/stockfish-extracted -type f -name 'nn-1a298aa575a0.nnue' -print -quit)"
-          test -n "$ENGINE" || { echo "Stockfish executable not found in official archive"; exit 1; }
+          test -n "$ENGINE" || { echo "Stockfish ELF executable not found in official archive"; exit 1; }
           test -n "$NNUE" || { echo "Stockfish 19 NNUE network not found in official archive"; exit 1; }
           install -m 755 "$ENGINE" app/src/main/assets/stockfish/stockfish
           install -m 644 "$NNUE" app/src/main/assets/stockfish/nn-1a298aa575a0.nnue

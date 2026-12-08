@@ -177,13 +177,14 @@ class MainActivity : Activity() {
 
     private fun movePiece(from: Int, to: Int) {
         val piece = position.squares[from]
+        val captured = position.squares[to]
         if (piece == '.') {
             status.text = "Сначала выберите клетку с фигурой."
             return
         }
         position.squares[to] = piece
         position.squares[from] = '.'
-        if (piece.lowercaseChar() == 'p' || position.squares[to] != '.') position.halfmove = 0
+        if (piece.lowercaseChar() == 'p' || captured != '.') position.halfmove = 0
         else position.halfmove++
         if (position.activeColor == 'b') position.fullmove++
         position.activeColor = if (position.activeColor == 'w') 'b' else 'w'

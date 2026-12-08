@@ -2,6 +2,8 @@ package app.chessassistant.free
 
 import android.app.Service
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
@@ -12,7 +14,6 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 
 class ChessOverlayService : Service() {
     private lateinit var windowManager: WindowManager
@@ -20,6 +21,10 @@ class ChessOverlayService : Service() {
     private var minimizedIcon: View? = null
     private lateinit var params: WindowManager.LayoutParams
     private var minimized = false
+    private var autoEnabled = false
+    private var hintsEnabled = false
+    private var autoButton: Button? = null
+    private var hintsButton: Button? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -54,7 +59,7 @@ class ChessOverlayService : Service() {
         val title = TextView(this).apply {
             text = "♟ Chess Assistant"
             textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(Color.WHITE)
             setPadding(dp(4), dp(4), dp(8), dp(8))
         }
         val minimize = Button(this).apply {
@@ -74,16 +79,23 @@ class ChessOverlayService : Service() {
         header.addView(close, LinearLayout.LayoutParams(dp(42), dp(42)))
         container.addView(header)
 
-        val autoMoves = Button(this).apply {
-            text = "Автоходы"
-            setOnClickListener { openOfflineBoard("auto") }
+        autoButton = Button(this).apply {
+            setOnClickListener {
+                autoEnabled = !autoEnabled
+                updateToggleButtons()
+                if (autoEnabled) openOfflineBoard("auto")
+            }
         }
-        val hints = Button(this).apply {
-            text = "Подсказки"
-            setOnClickListener { openOfflineBoard("hints") }
+        hintsButton = Button(this).apply {
+            setOnClickListener {
+                hintsEnabled = !hintsEnabled
+                updateToggleButtons()
+                if (hintsEnabled) openOfflineBoard("hints")
+            }
         }
-        container.addView(autoMoves, LinearLayout.LayoutParams(dp(190), dp(48)))
-        container.addView(hints, LinearLayout.LayoutParams(dp(190), dp(48)))
+        container.addView(autoButton, LinearLayout.LayoutParams(dp(190), dp(48)))
+        container.addView(hintsButton, LinearLayout.LayoutParams(dp(190), dp(48)))
+        updateToggleButtons()
 
         header.setOnTouchListener(DragListener())
         panel = container
@@ -93,10 +105,29 @@ class ChessOverlayService : Service() {
         windowManager.addView(container, params)
     }
 
+    private fun updateToggleButtons() {
+        autoButton?.apply {
+            text = if (autoEnabled) "Автоходы · ВКЛ" else "Автоходы · ВЫКЛ"
+            backgroundTintList = ColorStateList.valueOf(
+                if (autoEnabled) Color.rgb(35, 145, 75) else Color.rgb(175, 45, 45)
+            )
+            setTextColor(Color.WHITE)
+        }
+        hintsButton?.apply {
+            text = if (hintsEnabled) "Подсказки · ВКЛ" else "Подсказки · ВЫКЛ"
+            backgroundTintList = ColorStateList.valueOf(
+                if (hintsEnabled) Color.rgb(35, 145, 75) else Color.rgb(175, 45, 45)
+            )
+            setTextColor(Color.WHITE)
+        }
+    }
+
     private fun minimizePanel() {
         val current = panel ?: return
         windowManager.removeView(current)
         panel = null
+        autoButton = null
+        hintsButton = null
 
         val icon = TextView(this).apply {
             text = "♟"

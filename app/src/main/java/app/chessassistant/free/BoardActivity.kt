@@ -22,6 +22,8 @@ class BoardActivity : Activity() {
 
     private val chessBoard = Board()
     private var selected: Square? = null
+    private var moveCount = 0
+    private val startingFen = Board().fen
     private lateinit var boardGrid: GridLayout
     private lateinit var status: TextView
     private lateinit var modeInfo: TextView
@@ -81,8 +83,9 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Отменить"
             setOnClickListener {
-                if (chessBoard.moveHistory.isNotEmpty()) {
+                if (moveCount > 0) {
                     chessBoard.undoMove()
+                    moveCount--
                     selected = null
                     refreshBoard()
                 }
@@ -91,7 +94,8 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Сначала"
             setOnClickListener {
-                chessBoard.loadFromFen(Board().fen)
+                chessBoard.loadFromFen(startingFen)
+                moveCount = 0
                 selected = null
                 refreshBoard()
             }
@@ -163,6 +167,7 @@ class BoardActivity : Activity() {
                 it.promotion == Piece.WHITE_QUEEN || it.promotion == Piece.BLACK_QUEEN
             } ?: candidateMoves.first()
             chessBoard.doMove(move)
+            moveCount++
             selected = null
             refreshBoard()
             return
@@ -183,8 +188,9 @@ class BoardActivity : Activity() {
         } ?: emptySet()
 
         for ((square, button) in squareButtons) {
-            val row = 7 - square.rank.ordinal
-            val col = square.file.ordinal
+            val coordinate = square.toString().lowercase()
+            val row = 8 - coordinate[1].digitToInt()
+            val col = coordinate[0] - 'a'
             val light = (row + col) % 2 == 0
             val base = if (light) Color.rgb(232, 222, 198) else Color.rgb(105, 132, 112)
             val color = when {

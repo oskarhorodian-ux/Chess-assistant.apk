@@ -255,6 +255,73 @@ class BoardActivity : Activity() {
             chessBoard.isKingAttacked -> "Шах! Ход: ${chessBoard.sideToMove}"
             else -> "Ход: ${if (chessBoard.sideToMove == Side.WHITE) "белые" else "чёрные"}"
         }
+        historyText.text = try {
+            if (moveList.isEmpty()) "Пока ходов нет" else moveList.toSanWithMoveNumbers()
+        } catch (_: Exception) {
+            moveList.joinToString(" ") { it.toString() }
+        }
+    }
+
+    private fun showFenImport() {
+        val input = EditText(this).apply {
+            hint = "Вставь FEN-позицию"
+            setText(chessBoard.fen)
+            textSize = 13f
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Импорт позиции FEN")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Загрузить") { _, _ ->
+                try {
+                    val testBoard = Board()
+                    testBoard.loadFromFen(input.text.toString().trim())
+                    loadPosition(testBoard.fen)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Не удалось прочитать FEN.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun loadPosition(fen: String) {
+        try {
+            chessBoard.loadFromFen(fen)
+            startingFen = chessBoard.fen
+            moveList = MoveList(startingFen)
+            selected = null
+            refreshBoard()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Некорректная шахматная позиция.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun exportPgn() {
+        val san = try {
+            if (moveList.isEmpty()) "" else moveList.toSanWithMoveNumbers()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Не удалось сформировать PGN.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val headers = if (startingFen == Board().fen) {
+            "[Event \\"Chess Assistant Training\\"]\\n[Result \\"*\\"]\\n\\n"
+        } else {
+            "[Event \\"Chess Assistant Training\\"]\\n[SetUp \\"1\\"]\\n[FEN \\"$startingFen\\"]\\n[Result \\"*\\"]\\n\\n"
+        }
+        showCopyDialog("PGN", headers + san + if (san.isBlank()) "*" else " *")
+    }
+
+    private fun showCopyDialog(title: String, value: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Экспорт $title")
+            .setMessage(value)
+            .setNegativeButton("Закрыть", null)
+            .setPositiveButton("Копировать") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(title, value))
+                Toast.makeText(this, "$title скопирован", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun dp(value: Int): Int =

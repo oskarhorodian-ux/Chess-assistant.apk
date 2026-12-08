@@ -1,6 +1,14 @@
 package app.chessassistant.free
 
 import android.app.Activity
+import com.github.bhlangonijr.chesslib.move.MoveList
+import android.widget.Toast
+import android.widget.ScrollView
+import android.widget.EditText
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -22,11 +30,12 @@ class BoardActivity : Activity() {
 
     private val chessBoard = Board()
     private var selected: Square? = null
-    private var moveCount = 0
-    private val startingFen = Board().fen
+    private var startingFen = Board().fen
+    private var moveList = MoveList(startingFen)
     private lateinit var boardGrid: GridLayout
     private lateinit var status: TextView
     private lateinit var modeInfo: TextView
+    private lateinit var historyText: TextView
     private val squareButtons = mutableMapOf<Square, Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,9 +92,9 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Отменить"
             setOnClickListener {
-                if (moveCount > 0) {
+                if (moveList.isNotEmpty()) {
                     chessBoard.undoMove()
-                    moveCount--
+                    moveList.removeLast()
                     selected = null
                     refreshBoard()
                 }
@@ -94,10 +103,7 @@ class BoardActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "Сначала"
             setOnClickListener {
-                chessBoard.loadFromFen(startingFen)
-                moveCount = 0
-                selected = null
-                refreshBoard()
+                loadPosition(Board().fen)
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(controls)
@@ -166,8 +172,7 @@ class BoardActivity : Activity() {
             val move = candidateMoves.firstOrNull {
                 it.promotion == Piece.WHITE_QUEEN || it.promotion == Piece.BLACK_QUEEN
             } ?: candidateMoves.first()
-            chessBoard.doMove(move)
-            moveCount++
+            if (chessBoard.doMove(move)) moveList.add(move)
             selected = null
             refreshBoard()
             return

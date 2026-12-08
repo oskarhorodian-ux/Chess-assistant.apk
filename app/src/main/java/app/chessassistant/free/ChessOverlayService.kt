@@ -76,23 +76,11 @@ class ChessOverlayService : Service() {
 
         val autoMoves = Button(this).apply {
             text = "Автоходы"
-            setOnClickListener {
-                Toast.makeText(
-                    this@ChessOverlayService,
-                    "Автоходы пока не подключены. Они будут работать только в офлайн-режиме.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            setOnClickListener { openOfflineBoard("auto") }
         }
         val hints = Button(this).apply {
             text = "Подсказки"
-            setOnClickListener {
-                Toast.makeText(
-                    this@ChessOverlayService,
-                    "Подсказки Stockfish ещё не подключены.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+            setOnClickListener { openOfflineBoard("hints") }
         }
         container.addView(autoMoves, LinearLayout.LayoutParams(dp(190), dp(48)))
         container.addView(hints, LinearLayout.LayoutParams(dp(190), dp(48)))
@@ -137,6 +125,14 @@ class ChessOverlayService : Service() {
         minimizedIcon = null
         minimized = false
         showPanel()
+    }
+
+    private fun openOfflineBoard(mode: String) {
+        val intent = Intent(this, BoardActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(BoardActivity.EXTRA_MODE, mode)
+        }
+        startActivity(intent)
     }
 
     private fun roundedBackground(color: Int, radius: Int) = GradientDrawable().apply {

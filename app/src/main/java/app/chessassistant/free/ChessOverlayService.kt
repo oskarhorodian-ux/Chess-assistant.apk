@@ -15,6 +15,13 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
+/**
+ * Floating controls for offline chess training.
+ *
+ * The toggles deliberately do not launch BoardActivity. Screen capture,
+ * board recognition and arrow rendering are separate components and are
+ * not reported as active until those components are connected.
+ */
 class ChessOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var panel: View? = null
@@ -25,12 +32,13 @@ class ChessOverlayService : Service() {
     private var hintsEnabled = false
     private var autoButton: Button? = null
     private var hintsButton: Button? = null
+    private var modeStatus: TextView? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         params = WindowManager.LayoutParams(
-            dp(210),
+            dp(230),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -83,24 +91,30 @@ class ChessOverlayService : Service() {
             setOnClickListener {
                 autoEnabled = !autoEnabled
                 updateToggleButtons()
-                if (autoEnabled) openOfflineBoard("auto")
             }
         }
         hintsButton = Button(this).apply {
             setOnClickListener {
                 hintsEnabled = !hintsEnabled
                 updateToggleButtons()
-                if (hintsEnabled) openOfflineBoard("hints")
             }
         }
-        container.addView(autoButton, LinearLayout.LayoutParams(dp(190), dp(48)))
-        container.addView(hintsButton, LinearLayout.LayoutParams(dp(190), dp(48)))
+        container.addView(autoButton, LinearLayout.LayoutParams(dp(210), dp(48)))
+        container.addView(hintsButton, LinearLayout.LayoutParams(dp(210), dp(48)))
+
+        modeStatus = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFFFFD166.toInt())
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+            text = "Офлайн-режим. Захват и распознавание доски ещё не подключены."
+        }
+        container.addView(modeStatus)
         updateToggleButtons()
 
         header.setOnTouchListener(DragListener())
         panel = container
         minimized = false
-        params.width = dp(210)
+        params.width = dp(230)
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         windowManager.addView(container, params)
     }
@@ -120,6 +134,22 @@ class ChessOverlayService : Service() {
             )
             setTextColor(Color.WHITE)
         }
+        modeStatus?.text = when {
+            autoEnabled && hintsEnabled ->
+                "Оба режима включены. Только офлайн-тренировка; распознавание доски ещё не подключено."
+            autoEnabled ->
+                "Автоходы включены: будет использоваться только лучший ход Stockfish из подсказки. Распознавание ещё не подключено."
+            hintsEnabled ->
+                "Подсказки включены: стрелки появятся после подключения распознавания доски."
+            else ->
+                "Режимы выключены. Захват экрана и анализ не выполняются."
+        }
+    }
+
+    private fun stopModes() {
+        autoEnabled = false
+        hintsEnabled = false
+        updateToggleButtons()
     }
 
     private fun minimizePanel() {
@@ -128,6 +158,7 @@ class ChessOverlayService : Service() {
         panel = null
         autoButton = null
         hintsButton = null
+        modeStatus = null
 
         val icon = TextView(this).apply {
             text = "♟"
@@ -140,7 +171,6 @@ class ChessOverlayService : Service() {
                 setStroke(dp(2), 0xFFFFD166.toInt())
             }
             contentDescription = "Развернуть Chess Assistant"
-            setOnClickListener { expandPanel() }
             setOnTouchListener(DragListener())
         }
         minimizedIcon = icon
@@ -156,14 +186,6 @@ class ChessOverlayService : Service() {
         minimizedIcon = null
         minimized = false
         showPanel()
-    }
-
-    private fun openOfflineBoard(mode: String) {
-        val intent = Intent(this, BoardActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(BoardActivity.EXTRA_MODE, mode)
-        }
-        startActivity(intent)
     }
 
     private fun roundedBackground(color: Int, radius: Int) = GradientDrawable().apply {
@@ -206,6 +228,7 @@ class ChessOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        stopModes()
         panel?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
         minimizedIcon?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
         panel = null

@@ -178,7 +178,7 @@ class ChessOverlayService : Service() {
             textSize = 12f
             setTextColor(0xFFFFD166.toInt())
             setPadding(dp(4), dp(8), dp(4), dp(2))
-            text = "Офлайн-режим. Захват и распознавание доски ещё не подключены."
+            text = "Офлайн-режим. Поиск границ доски работает; распознавание фигур ещё не подключено."
         }
         container.addView(modeStatus)
         updateToggleButtons()

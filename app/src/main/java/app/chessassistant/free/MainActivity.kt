@@ -3,6 +3,7 @@ package app.chessassistant.free
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -11,6 +12,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    private val captureRequestCode = 7401
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showLauncher()
@@ -60,8 +62,15 @@ class MainActivity : Activity() {
                 ).show()
             }
         })
+        root.addView(Button(this).apply {
+            text = "Разрешить захват экрана"
+            setOnClickListener {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+            }
+        })
         root.addView(TextView(this).apply {
-            text = "Важно: сейчас готовы плавающая панель и переключатели. Захват экрана, распознавание фигур, стрелки поверх доски и выполнение хода ещё не подключены. Функции предназначены только для офлайн-тренировки и личного анализа."
+            text = "Сейчас подключена основа захвата экрана с отдельным разрешением Android. Распознавание фигур, определение стороны, стрелки и автоматическое выполнение ходов ещё не реализованы."
             textSize = 13f
             setPadding(0, dp(20), 0, 0)
         })
@@ -71,6 +80,21 @@ class MainActivity : Activity() {
     private fun startOverlay() {
         startService(Intent(this, ChessOverlayService::class.java))
         Toast.makeText(this, "Плавающая панель запущена.", Toast.LENGTH_SHORT).show()
+    }
+
+    @Deprecated("Activity result API kept compatible with the existing minimal project")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == captureRequestCode && resultCode == RESULT_OK && data != null) {
+            val service = Intent(this, ScreenCaptureService::class.java)
+                .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(ScreenCaptureService.EXTRA_DATA, data)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service)
+            else startService(service)
+            Toast.makeText(this, "Разрешение получено: захват экрана запускается.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == captureRequestCode) {
+            Toast.makeText(this, "Захват экрана не разрешён.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun dp(value: Int): Int =

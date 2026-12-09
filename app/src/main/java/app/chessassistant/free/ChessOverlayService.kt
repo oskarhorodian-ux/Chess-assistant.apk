@@ -33,6 +33,8 @@ class ChessOverlayService : Service() {
     private var autoButton: Button? = null
     private var hintsButton: Button? = null
     private var modeStatus: TextView? = null
+    private var sideStatus: TextView? = null
+    private var playerSide: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -102,6 +104,44 @@ class ChessOverlayService : Service() {
         container.addView(autoButton, LinearLayout.LayoutParams(dp(210), dp(48)))
         container.addView(hintsButton, LinearLayout.LayoutParams(dp(210), dp(48)))
 
+        val sideTitle = TextView(this).apply {
+            text = "За какую сторону играешь?"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(dp(4), dp(10), dp(4), dp(4))
+        }
+        container.addView(sideTitle)
+
+        val sideButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        sideButtons.addView(Button(this).apply {
+            text = "♔ Белые"
+            setOnClickListener {
+                playerSide = "WHITE"
+                updateToggleButtons()
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginEnd = dp(4)
+        })
+        sideButtons.addView(Button(this).apply {
+            text = "♚ Чёрные"
+            setOnClickListener {
+                playerSide = "BLACK"
+                updateToggleButtons()
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(4)
+        })
+        container.addView(sideButtons)
+
+        sideStatus = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFF9CCBFF.toInt())
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+        }
+        container.addView(sideStatus)
+
         modeStatus = TextView(this).apply {
             textSize = 12f
             setTextColor(0xFFFFD166.toInt())
@@ -134,15 +174,22 @@ class ChessOverlayService : Service() {
             )
             setTextColor(Color.WHITE)
         }
+        sideStatus?.text = when (playerSide) {
+            "WHITE" -> "Твоя сторона: белые"
+            "BLACK" -> "Твоя сторона: чёрные"
+            else -> "Сторона не выбрана — выбери её перед анализом."
+        }
         modeStatus?.text = when {
+            playerSide == null && (autoEnabled || hintsEnabled) ->
+                "Сначала выбери сторону: белые или чёрные. Распознавание позиции ещё не подключено."
             autoEnabled && hintsEnabled ->
-                "Оба режима включены. Только офлайн-тренировка; распознавание доски ещё не подключено."
+                "Режимы включены для ${if (playerSide == "WHITE") "белых" else "чёрных"}. Анализ доски ещё не подключён."
             autoEnabled ->
-                "Автоходы включены: будет использоваться только лучший ход Stockfish из подсказки. Распознавание ещё не подключено."
+                "Автоходы включены для ${if (playerSide == "WHITE") "белых" else "чёрных"}. Выполнение ходов в Checkmate! ещё не подключено."
             hintsEnabled ->
-                "Подсказки включены: стрелки появятся после подключения распознавания доски."
+                "Подсказки включены для ${if (playerSide == "WHITE") "белых" else "чёрных"}. Распознавание доски ещё не подключено."
             else ->
-                "Режимы выключены. Захват экрана и анализ не выполняются."
+                "Режимы выключены. Выбери сторону для следующей партии."
         }
     }
 
@@ -159,6 +206,7 @@ class ChessOverlayService : Service() {
         autoButton = null
         hintsButton = null
         modeStatus = null
+        sideStatus = null
 
         val icon = TextView(this).apply {
             text = "♟"

@@ -25,6 +25,7 @@ class ScreenCaptureService : Service() {
     private var thread: HandlerThread? = null
     private var virtualDisplay: android.hardware.display.VirtualDisplay? = null
     private var lastDetectionAt = 0L
+    private var stopping = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -119,11 +120,19 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
-        virtualDisplay?.release(); virtualDisplay = null
-        reader?.close(); reader = null
-        projection?.stop(); projection = null
-        thread?.quitSafely(); thread = null
+        if (stopping) return
+        stopping = true
+        virtualDisplay?.release()
+        virtualDisplay = null
+        reader?.close()
+        reader = null
+        val activeProjection = projection
+        projection = null
+        activeProjection?.stop()
+        thread?.quitSafely()
+        thread = null
         sendBroadcast(Intent(ACTION_CAPTURE_STATUS).setPackage(packageName).putExtra("active", false))
+        stopping = false
     }
 
     override fun onDestroy() { stopCapture(); super.onDestroy() }

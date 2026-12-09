@@ -2,6 +2,9 @@ package app.chessassistant.free
 
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -34,6 +37,20 @@ class ChessOverlayService : Service() {
     private var hintsButton: Button? = null
     private var modeStatus: TextView? = null
     private var sideStatus: TextView? = null
+    private var boardStatus: TextView? = null
+    private var receiverRegistered = false
+    private val captureReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_FRAME_INFO) return
+            boardStatus?.text = if (intent.getBooleanExtra("board_found", false)) {
+                val square = intent.getIntExtra("board_square_size", 0)
+                val confidence = intent.getFloatExtra("board_confidence", 0f)
+                "Доска найдена: 8×8 · клетка ${square}px · точность ${(confidence * 100).toInt()}%"
+            } else {
+                "Доска не найдена. Открой игровое поле целиком."
+            }
+        }
+    }
     private var playerSide: String? = null
 
     override fun onCreate() {
@@ -51,6 +68,13 @@ class ChessOverlayService : Service() {
             y = dp(120)
         }
         showPanel()
+        val filter = IntentFilter(ScreenCaptureService.ACTION_FRAME_INFO)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(captureReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else {
+            @Suppress("DEPRECATION")
+            registerReceiver(captureReceiver, filter)
+        }
+        receiverRegistered = true
     }
 
     private fun showPanel() {
@@ -141,6 +165,14 @@ class ChessOverlayService : Service() {
             setPadding(dp(4), dp(4), dp(4), dp(2))
         }
         container.addView(sideStatus)
+
+        boardStatus = TextView(this).apply {
+            text = "Доска: ожидаю разрешённый захват экрана."
+            textSize = 11f
+            setTextColor(0xFFB7D7F5.toInt())
+            setPadding(dp(4), dp(3), dp(4), dp(2))
+        }
+        container.addView(boardStatus)
 
         modeStatus = TextView(this).apply {
             textSize = 12f

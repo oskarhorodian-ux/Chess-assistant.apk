@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.projection.MediaProjection
@@ -23,6 +24,7 @@ class ScreenCaptureService : Service() {
     private var reader: ImageReader? = null
     private var thread: HandlerThread? = null
     private var virtualDisplay: android.hardware.display.VirtualDisplay? = null
+    private var lastDetectionAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -53,8 +55,37 @@ class ScreenCaptureService : Service() {
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader?.setOnImageAvailableListener({ source ->
                 source.acquireLatestImage()?.use { frame ->
-                    sendBroadcast(Intent(ACTION_FRAME_INFO).setPackage(packageName)
-                        .putExtra("frame_width", frame.width).putExtra("frame_height", frame.height))
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastDetectionAt >= 900L) {
+                        lastDetectionAt = now
+                        try {
+                            val plane = frame.planes[0]
+                            val buffer = plane.buffer
+                            val pixelStride = plane.pixelStride
+                            val rowStride = plane.rowStride
+                            val paddedWidth = frame.width + (rowStride - pixelStride * frame.width) / pixelStride
+                            val raw = Bitmap.createBitmap(paddedWidth, frame.height, Bitmap.Config.ARGB_8888)
+                            raw.copyPixelsFromBuffer(buffer)
+                            val bitmap = Bitmap.createBitmap(raw, 0, 0, frame.width, frame.height)
+                            if (bitmap !== raw) raw.recycle()
+                            val board = ChessBoardDetector.detect(bitmap)
+                            bitmap.recycle()
+                            val status = Intent(ACTION_FRAME_INFO).setPackage(packageName)
+                                .putExtra("frame_width", frame.width).putExtra("frame_height", frame.height)
+                                .putExtra("board_found", board != null)
+                            if (board != null) {
+                                status.putExtra("board_left", board.left).putExtra("board_top", board.top)
+                                    .putExtra("board_square_size", board.squareSize)
+                                    .putExtra("board_confidence", board.confidence)
+                            }
+                            sendBroadcast(status)
+                        } catch (e: Exception) {
+                            sendBroadcast(Intent(ACTION_FRAME_INFO).setPackage(packageName)
+                                .putExtra("frame_width", frame.width).putExtra("frame_height", frame.height)
+                                .putExtra("board_found", false)
+                                .putExtra("detection_error", e.message ?: "Не удалось обработать кадр"))
+                        }
+                    }
                 }
             }, Handler(thread!!.looper))
             virtualDisplay = projection?.createVirtualDisplay(
